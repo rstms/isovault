@@ -1,0 +1,58 @@
+#!/bin/bash
+
+set -ue
+
+process=$1
+threshold=${2:-20.0}
+
+# tick counts the seconds the level has been below the threshold
+tick=0
+
+# minimum_ticks is how many seconds before we can terminate
+minimum_ticks=5
+
+# memory is how many samples to average
+memory=10
+
+user=$(/root/bin/session-exec echo '$USER')
+samples=()
+
+echo -n "awaiting process '$process' idle..."
+
+while true; do
+    cpu=$(top -bn1 | awk "/${process}/{print \$9}")
+    samples+=("$cpu")
+    tick=$(( tick + 1 ))
+    if [ ${#samples[@]} -gt $memory ]; then
+	samples=("${samples[@]:1}")
+    fi
+    if { tr ' ' '\n' <<<${samples[@]} | awk -v threshold=$threshold '
+	BEGIN {
+	    count=0;
+	    sum=0;
+	}
+
+	{
+	    count++; 
+	    sum += $0
+	}
+
+	END { 
+	    average = sum / count;
+	    if (average <= threshold) {
+		exit 1;
+	    } else {
+		exit 0;
+	    }
+	}
+    '; } then
+	echo -n .
+    else
+	if [ $tick -gt $minimum_ticks ]; then
+	    echo "idle"
+	    break
+	fi
+    fi
+    sleep 1
+    pgrep -u $user >/dev/null ${process} || { echo >&2 "${process} process not found"; exit 1; }
+done

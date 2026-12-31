@@ -7,7 +7,7 @@ echo "$(basename $0)" "$@"
 menu_favorites="firefox-esr thunderbird org.xfce.mousepad ledger-live-desktop com.yubico.yubioath"
 pinned_applications="firefox-esr thunderbird org.xfce.mousepad"
 applets_to_disable="network printers sound"
-screensaver_timeout=3600
+screensaver_timeout=0
 
 export user=$(awk -F: '/^[^:]*:x:1000:1000:.*/{print $1}' /etc/passwd)
 export session_start_timeout=300
@@ -48,7 +48,7 @@ cleanup() {
 	if [ -e /root/.autologin ]; then
 	    autologin=auto
 	fi
-	/root/bin/reset-lightdm $autologin
+	/root/bin/reset-session $autologin
     fi
 }
 trap cleanup EXIT
@@ -135,52 +135,7 @@ EOF
 }
 
 set_screensaver_timeout() {
-    su -l $user -c "${session_args} dconf write /org/cinnamon/desktop/session/idle-delay $screensaver_timeout"
-}
-
-install_firefox() {
-    local policies=/etc/firefox/policies/policies.json
-    local prefs=/etc/firefox-esr/firefox-esr.js
-    
-    if [ ! -f $policies ]; then
-        
-        rm -rf $(dirname $policies)
-        mkdir -p $(dirname $policies)
-        su -l $user -c python3 </root/bin/generate-firefox-policies >$policies
-        
-        # debian system-wide firefox preferences
-        if [ -f $prefs ]; then
-            temp_prefs=/root/$(basename $prefs)
-            cp $prefs $temp_prefs
-            sed -i.bak -e '/.*"extensions.activeThemeID".*/d' $temp_prefs
-            echo >>$temp_prefs 'pref("extensions.activeThemeID", "firefox-compact-dark@mozilla.org");'
-            mv $temp_prefs $prefs
-        fi
-        
-        rm -rf /home/$user/.mozilla
-        
-        echo -n "Starting firefox..."
-        su -l $user -c "${session_args} firefox" &
-        
-        count=0
-        while true; do
-            cpu=$(top -bn1 | awk '/firefox/{print $9}')
-            if [ "$cpu" = "0.0" ]; then
-    	   count=$(expr $count + 1)
-    	   echo -n '.'
-            else
-    	   count=0
-            fi
-            if [ $count -ge 10 ]; then
-    	    echo "firefox idle detected"
-    	    break
-            fi
-            pgrep -u $user >/dev/null firefox || fail "firefox process not found"
-        done
-        echo "killing firefox process"
-        pkill firefox
-    fi
-    ls -l $policies
+    su -l $user -c "${session_args} dconf write /org/cinnamon/desktop/session/idle-delay 'uint32 $screensaver_timeout'"
 }
 
 install_ledger_udev_rules() {
@@ -304,17 +259,6 @@ EOF
     ls -al $icon
 }
 
-
-install_yubico_authenticator() {
-    su -l $user <<"EOF"
-cd ~/.local/bin
-url=https://www.yubico.com/products/yubico-authenticator
-script='/href=".*".*>Download for Linux/{print $2}'
-curl -Lo- $(curl -Ls $url | awk -F'"' "$script") | tar zxv
-$(find ~/.local/bin -type f -name desktop_integration.sh | grep yubico-authenticator | head -1) --install
-EOF
-}
-
 munge_favorites() {
     local arg
     {
@@ -364,14 +308,14 @@ disable_applets() {
 install_packages
 /root/bin/set-colord-rules
 set_grub_timeout
-/root/bin/reset-lightdm auto
+/root/bin/reset-session auto
 set_xargs
 write_autostart_script
 set_screensaver_timeout
-install_firefox
+/root/bin/configure-firefox
 install_ledger_udev_rules
 install_ledger_wallet
-install_yubico_authenticator
+/root/bin/install-yubico-authenticator
 set_menu_favorites
 pin_applications
 disable_applets

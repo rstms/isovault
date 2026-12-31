@@ -1,10 +1,21 @@
 #!/bin/bash
+
 set -ue
+
+session_binaries="xfce4-session cinnamon-session"
 user=$(awk -F: '/^[^:]*:x:1000:1000:.*/{print $1}' /etc/passwd)
-pid=$(pgrep -u $user '^cinnamon$') 
-#env="$(tr '\0' '\n' </proc/${pid}/environ | grep '^DBUS_SESSION_BUS_ADDRESS=')"
+
+for session in $session_binaries; do
+    pid=$(pgrep -u $user -f $session || true) 
+    if [ -n "$pid" ]; then
+	break
+    fi
+done
+
 env="$(tr '\0' '\n' </proc/${pid}/environ)"
-#tr '\0' '\n' </proc/${pid}/environ
+
 if [ $# -gt 0 ]; then
-    su -l $user <<<"$(echo $env) $@"
+    env -i $env su -p $user <<<"$@"
+else
+    cd /home/$user && env -i $env su -p $user 
 fi

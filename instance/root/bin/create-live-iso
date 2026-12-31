@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+doas apt -y update
+doas apt -y install \
+    cgpt \
+    debootstrap \
+    git \
+    live-boot \
+    parted \
+    squashfs-tools \
+    syslinux-common \
+    xorriso \
+    xz-utils \
+    zsh 
+
+mkdir -p ~/src
+if [ -e ~/src/live-sdk ]; then
+    echo >&2 $(basename $0): directory exists
+    exit 1
+fi
+cd ~/src
+git clone https://git.devuan.org/devuan-sdk/live-sdk.git
+cd ~/src/live-sdk
+ls -al

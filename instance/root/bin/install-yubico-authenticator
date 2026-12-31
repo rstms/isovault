@@ -1,0 +1,11 @@
+#!/bin/bash
+
+set -ue
+
+/root/bin/session-exec <<"EOF"
+cd ~/.local/bin
+url=https://www.yubico.com/products/yubico-authenticator
+script='/href=".*".*>Download for Linux/{print $2}'
+curl -Lo- $(curl -Ls $url | awk -F'"' "$script") | tar zxv
+$(find ~/.local/bin -type f -name desktop_integration.sh | grep yubico-authenticator | head -1) --install
+EOF
